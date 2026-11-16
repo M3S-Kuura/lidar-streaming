@@ -265,7 +265,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--data-port",
         type=int,
-        default=5000,
+        default=6969,
         help="""
         The port on the receiver side which will receive the data.
         Can be changed if needed for example if the port is reserved
@@ -275,7 +275,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--timestamp-port",
         type=int,
-        default=5001,
+        default=6767,
         help="""
         The UDP port on the receiver which will listen for incoming
         timestamps. UDP because we want the transport to be fast and
