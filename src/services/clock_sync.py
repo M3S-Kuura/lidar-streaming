@@ -80,7 +80,9 @@ REQUEST_SIZE = struct.calcsize(REQUEST_FORMAT)
 REPLY_FORMAT = "!BQqq"
 REPLY_SIZE = struct.calcsize(REPLY_FORMAT)
 
-_RECV_BUFSIZE = 64  # larger than any valid packet; oversized ones are rejected by length
+_RECV_BUFSIZE = (
+    64  # larger than any valid packet; oversized ones are rejected by length
+)
 
 # --------------------------------------------------------------------------
 # Clock
@@ -119,14 +121,14 @@ class SyncEstimate:
     Being immutable, it can be read from any thread without locking.
     """
 
-    ref_ns: int            # receiver-clock time the model is anchored at
-    offset_ns: int         # (sender - receiver) at ref_ns
-    slope: float           # d(offset)/d(time), dimensionless (1e-6 == 1 ppm)
-    rtt_ns: int            # smallest round-trip delay among rounds used
-    error_bound_ns: int    # worst-case offset error from path asymmetry (rtt/2)
-    residual_ns: int       # median |fit residual|: empirical measurement noise
+    ref_ns: int  # receiver-clock time the model is anchored at
+    offset_ns: int  # (sender - receiver) at ref_ns
+    slope: float  # d(offset)/d(time), dimensionless (1e-6 == 1 ppm)
+    rtt_ns: int  # smallest round-trip delay among rounds used
+    error_bound_ns: int  # worst-case offset error from path asymmetry (rtt/2)
+    residual_ns: int  # median |fit residual|: empirical measurement noise
     rounds_used: int
-    updated_at_ns: int     # receiver-clock time of the most recent round
+    updated_at_ns: int  # receiver-clock time of the most recent round
 
     @property
     def drift_ppm(self) -> float:
@@ -383,12 +385,16 @@ class ClockSyncClient:
             if slopes:
                 slope = median(slopes)
                 if abs(slope) > self._max_slope:
-                    log.warning("fitted drift %.1f ppm implausible; ignoring", slope * 1e6)
+                    log.warning(
+                        "fitted drift %.1f ppm implausible; ignoring", slope * 1e6
+                    )
                     slope = 0.0
 
         if slope != 0.0:
             intercept = median(y - slope * x for x, y in zip(xs, ys))
-            residual = int(median(abs(y - slope * x - intercept) for x, y in zip(xs, ys)))
+            residual = int(
+                median(abs(y - slope * x - intercept) for x, y in zip(xs, ys))
+            )
             offset_at_ref = ref_offset + round(intercept)
         else:
             offset_at_ref = ref_offset
@@ -407,7 +413,7 @@ class ClockSyncClient:
 
     # -- public API --------------------------------------------------------
 
-    def wait_until_synced(self, timeout: float = 5.0) -> bool:
+    def wait_until_synced(self, timeout: float = 10.0) -> bool:
         return self._synced.wait(timeout)
 
     @property
@@ -446,7 +452,9 @@ class ClockSyncClient:
         """Receiver-clock timestamp -> sender-clock timestamp."""
         return self.estimate.to_remote(local_time_ns)
 
-    def one_way_latency_ns(self, sender_timestamp_ns: int, receive_timestamp_ns: int) -> int:
+    def one_way_latency_ns(
+        self, sender_timestamp_ns: int, receive_timestamp_ns: int
+    ) -> int:
         """
         Latency of a message stamped by the sender at ``sender_timestamp_ns``
         and received at ``receive_timestamp_ns`` (receiver clock).
@@ -489,11 +497,15 @@ def _selftest(duration: float, offset_s: float, drift_ppm: float) -> int:
     def true_offset(local_ns: int) -> int:
         return int(offset_s * 1e9) + int((local_ns - base) * drift_ppm * 1e-6)
 
-    with ClockSyncServer(0, host="127.0.0.1", clock=skewed_clock) as server, \
-            ClockSyncClient(
-                "127.0.0.1", server.port, interval=0.2, min_fit_span=2.0,
-                max_drift_ppm=max(200.0, abs(drift_ppm) * 2),
-            ) as client:
+    with ClockSyncServer(
+        0, host="127.0.0.1", clock=skewed_clock
+    ) as server, ClockSyncClient(
+        "127.0.0.1",
+        server.port,
+        interval=0.2,
+        min_fit_span=2.0,
+        max_drift_ppm=max(200.0, abs(drift_ppm) * 2),
+    ) as client:
         if not client.wait_until_synced(5.0):
             print("FAIL: never synced")
             return 1
@@ -512,8 +524,10 @@ def _selftest(duration: float, offset_s: float, drift_ppm: float) -> int:
         probe = now_ns()
         rt_err = client.to_local_time(client.to_remote_time(probe)) - probe
         drift_err = abs(est.drift_ppm - drift_ppm)
-        print(f"\nfinal offset error: {err_us:.1f} us, drift error: {drift_err:.2f} ppm, "
-              f"round-trip conversion error: {rt_err} ns")
+        print(
+            f"\nfinal offset error: {err_us:.1f} us, drift error: {drift_err:.2f} ppm, "
+            f"round-trip conversion error: {rt_err} ns"
+        )
         ok = err_us < 500 and drift_err < 5 and abs(rt_err) <= 1
         print("PASS" if ok else "FAIL")
         return 0 if ok else 1
@@ -535,7 +549,9 @@ def _main() -> int:
 
     t = sub.add_parser("selftest")
     t.add_argument("--duration", type=float, default=10.0)
-    t.add_argument("--offset", type=float, default=10.0, help="injected offset, seconds")
+    t.add_argument(
+        "--offset", type=float, default=10.0, help="injected offset, seconds"
+    )
     t.add_argument("--drift-ppm", type=float, default=50.0)
 
     args = ap.parse_args()
