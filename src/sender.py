@@ -19,7 +19,7 @@ logging.basicConfig(
     datefmt="%Y/%m/%d %H:%M:%S",
 )
 
-PROTOCOLS = ("udp", "rtp", "tcp", "srt", "rist")
+PROTOCOLS = ("udp", "rtp", "srt")
 
 
 def make_element(factory, name, **props):
@@ -44,13 +44,6 @@ def build_transport(protocol, host, port, srt_latency_ms):
             make_element("udpsink", "sink", host=host, port=port, sync=False),
         ]
 
-    if protocol == "tcp":
-        # TCP is a byte stream, GDP keeps buffer boundaries and timestamps
-        return [
-            make_element("gdppay", "pay"),
-            make_element("tcpclientsink", "sink", host=host, port=port, sync=False),
-        ]
-
     if protocol == "srt":
         return [
             make_element(
@@ -61,13 +54,6 @@ def build_transport(protocol, host, port, srt_latency_ms):
                 latency=srt_latency_ms,
                 sync=False,
             )
-        ]
-    if protocol == "rist":
-        # ristsink only accepts RTP, so payload first.
-        # RIST uses port N for RTP and N+1 for RTCP, so keep the port even.
-        return [
-            make_element("rtpgstpay", "pay", mtu=1400, config_interval=1),
-            make_element("ristsink", "sink", address=host, port=port, sync=False),
         ]
 
     raise ValueError(f"Unknown protocol: {protocol}")

@@ -20,7 +20,7 @@ logging.basicConfig(
     datefmt="%Y/%m/%d %H:%M:%S",
 )
 
-PROTOCOLS = ("udp", "rtp", "tcp", "srt", "rist")
+PROTOCOLS = ("udp", "rtp", "srt")
 
 RTP_CAPS = (
     "application/x-rtp, media=(string)application, clock-rate=(int)90000, "
@@ -52,13 +52,6 @@ def build_source(protocol, port, srt_latency_ms):
             make_element("rtpgstdepay", "depay"),
         ]
 
-    if protocol == "tcp":
-        # Receiver is the listening side, the sender connects to it
-        return [
-            make_element("tcpserversrc", "src", host="0.0.0.0", port=port),
-            make_element("gdpdepay", "depay"),
-        ]
-
     if protocol == "srt":
         # Mode and latency go in the URI, which avoids setting enum properties
         # from Python strings
@@ -68,19 +61,6 @@ def build_source(protocol, port, srt_latency_ms):
                 "src",
                 uri=f"srt://0.0.0.0:{port}?mode=listener&latency={srt_latency_ms}",
             )
-        ]
-
-    if protocol == "rist":
-        # RIST uses port N for RTP and N+1 for RTCP
-        return [
-            make_element(
-                "ristsrc",
-                "src",
-                address="0.0.0.0",
-                port=port,
-                caps=Gst.Caps.from_string(RTP_CAPS),
-            ),
-            make_element("rtpgstdepay", "depay"),
         ]
 
     raise ValueError(f"Unknown protocol: {protocol}")
