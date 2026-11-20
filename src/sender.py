@@ -19,7 +19,7 @@ logging.basicConfig(
     datefmt="%Y/%m/%d %H:%M:%S",
 )
 
-PROTOCOLS = ("udp", "rtp", "srt")
+PROTOCOLS = ("udp", "rtp", "srt", "quic")
 
 
 def make_element(factory, name, **props):
@@ -29,6 +29,7 @@ def make_element(factory, name, **props):
             f"Could not create '{factory}' element. Is the GStreamer plugin installed?"
         )
     for key, value in props.items():
+        key = str(key).replace("_", "-")
         element.set_property(key, value)
     return element
 
@@ -49,11 +50,18 @@ def build_transport(protocol, host, port, srt_latency_ms):
             make_element(
                 "srtsink",
                 "sink",
-                uri=f"srt://{host}:{port}",
-                mode="caller",
-                latency=srt_latency_ms,
-                sync=False,
+                uri=f"srt://{host}:{port}?mode=caller&latency={srt_latency_ms}",
             )
+        ]
+    if protocol == "quic":
+        return [
+            make_element(
+                "quinnquicsink",
+                "sink",
+                address=host,
+                port=port,
+                secure_connection=0,
+            ),
         ]
 
     raise ValueError(f"Unknown protocol: {protocol}")
@@ -71,6 +79,7 @@ class Sender:
         sync_port,
         protocol="udp",
         srt_latency_ms=120,
+        log_probe=None,
     ):
         self.benchmark = benchmark
         self.multisense = None
@@ -81,9 +90,12 @@ class Sender:
 
         if not endpoint:
             endpoint = 2368
+        else:
+            endpoint = int(endpoint)
 
         self.pipeline = Gst.Pipeline.new("lidar-sender-pipeline")
 
+        # This can be changed for example to an appsrc for better packet handling.
         src = make_element("udpsrc", "src", port=endpoint)
         if protocol != "udp":
             src.set_property("caps", Gst.Caps.from_string("application/octet-stream"))
@@ -103,6 +115,19 @@ class Sender:
 
         logger.info("Using protocol: %s", protocol)
 
+        if log_probe:
+            pad = self.pipeline.get_by_name(log_probe[0]).get_static_pad(log_probe[1])
+
+            if pad is None:
+                raise RuntimeError(
+                    f"Couldn't get {log_probe[1]} pad of {log_probe[0]} element."
+                )
+
+            pad.add_probe(
+                Gst.PadProbeType.BUFFER,
+                self.log_probe,
+            )
+
         if benchmark:
             self.clock_sync_server = ClockSyncServer(sync_port)
 
@@ -111,9 +136,7 @@ class Sender:
                 timestamp_port,
             )
 
-            source = self.pipeline.get_by_name("src")
-
-            pad = source.get_static_pad("src")
+            pad = self.pipeline.get_by_name("src").get_static_pad("src")
 
             if pad is None:
                 raise RuntimeError("Couldn't get src pad of src element.")
@@ -122,6 +145,16 @@ class Sender:
                 Gst.PadProbeType.BUFFER,
                 self.source_probe,
             )
+
+    def log_probe(self, pad, info):
+        buffer = info.get_buffer()
+
+        if buffer is None:
+            return Gst.PadProbeReturn.OK
+
+        print(buffer)
+
+        return Gst.PadProbeReturn.OK
 
     def source_probe(self, pad, info):
         buffer = info.get_buffer()
@@ -208,7 +241,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--data-port",
         type=int,
-        default=6969,
+        default=5000,
         help="""
         The UDP port on the receiver side which will receive the data.
         Can be changed if needed for example if the port is reserved
@@ -218,7 +251,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--timestamp-port",
         type=int,
-        default=6767,
+        default=6000,
         help="""
         The UDP port on the receiver which will listen for incoming
         timestamps. UDP because we want the transport to be fast and
@@ -229,7 +262,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--sync-port",
         type=int,
-        default=9999,
+        default=7000,
         help="""
         The UDP port on the sender which will be used by the receiver
         to get the offset of the clocks between the two sides of the pipeline
@@ -257,6 +290,13 @@ if __name__ == "__main__":
         default=120,
         help="SRT latency window in ms (only used with --protocol srt).",
     )
+    parser.add_argument(
+        "--log-probe",
+        type=str,
+        nargs=2,
+        default=None,
+        metavar=("ELEMENT", "PAD"),
+    )
     args = parser.parse_args()
 
     Sender(
@@ -268,4 +308,5 @@ if __name__ == "__main__":
         sync_port=args.sync_port,
         protocol=args.protocol,
         srt_latency_ms=args.srt_latency,
+        log_probe=args.log_probe,
     ).run()

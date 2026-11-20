@@ -4,7 +4,6 @@ from queue import Queue
 
 class HesaiSource:
     def __init__(self, port, **kwargs):
-        self._queue = Queue()
         try:
             if not callable(kwargs["callback"]):
                 raise RuntimeError("Only callable functions allowed in callback!")
@@ -27,7 +26,6 @@ class HesaiSource:
                 break
 
             if self._on_packet is not None:
-                self._queue.put(data)
                 self._on_packet(data)
 
     def close(self):

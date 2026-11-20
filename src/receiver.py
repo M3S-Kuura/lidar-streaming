@@ -20,7 +20,7 @@ logging.basicConfig(
     datefmt="%Y/%m/%d %H:%M:%S",
 )
 
-PROTOCOLS = ("udp", "rtp", "srt")
+PROTOCOLS = ("udp", "rtp", "srt", "quic")
 
 RTP_CAPS = (
     "application/x-rtp, media=(string)application, clock-rate=(int)90000, "
@@ -35,6 +35,7 @@ def make_element(factory, name, **props):
             f"Could not create '{factory}' element. Is the GStreamer plugin installed?"
         )
     for key, value in props.items():
+        key = str(key).replace("_", "-")
         element.set_property(key, value)
     return element
 
@@ -53,14 +54,24 @@ def build_source(protocol, port, srt_latency_ms):
         ]
 
     if protocol == "srt":
-        # Mode and latency go in the URI, which avoids setting enum properties
-        # from Python strings
         return [
             make_element(
                 "srtsrc",
                 "src",
                 uri=f"srt://0.0.0.0:{port}?mode=listener&latency={srt_latency_ms}",
+                keep_listening=True,
             )
+        ]
+
+    if protocol == "quic":
+        return [
+            make_element(
+                "quinnquicsrc",
+                "src",
+                address="0.0.0.0",
+                port=port,
+                secure_connection=False,
+            ),
         ]
 
     raise ValueError(f"Unknown protocol: {protocol}")
@@ -79,6 +90,7 @@ class Receiver:
         sync_port,
         protocol="udp",
         srt_latency_ms=120,
+        log_probe=None,
     ):
 
         self.benchmark = benchmark
@@ -113,6 +125,19 @@ class Receiver:
 
         logger.info("Using protocol: %s", protocol)
 
+        if log_probe:
+            pad = self.pipeline.get_by_name(log_probe[0]).get_static_pad(log_probe[1])
+
+            if pad is None:
+                raise RuntimeError(
+                    f"Couldn't get {log_probe[1]} pad of {log_probe[0]} element."
+                )
+
+            pad.add_probe(
+                Gst.PadProbeType.BUFFER,
+                self.log_probe,
+            )
+
         if benchmark:
             self.timestamp_receiver = TimestampReceiver(timestamp_port)
 
@@ -136,6 +161,16 @@ class Receiver:
             clock_sync_client=self.clock_sync_client,
             now_ns=now_ns,
         )
+
+    def log_probe(self, pad, info):
+        buffer = info.get_buffer()
+
+        if buffer is None:
+            return Gst.PadProbeReturn.OK
+
+        print(buffer)
+
+        return Gst.PadProbeReturn.OK
 
     def sink_probe(self, pad, info):
         timestamp_receive = now_ns()
@@ -176,14 +211,13 @@ class Receiver:
     def run(self):
 
         logger.info("Set Gst pipeline state to PLAYING")
+
         self.pipeline.set_state(Gst.State.PLAYING)
 
         loop = GLib.MainLoop()
 
         try:
             if self.benchmark:
-                # Pipeline is already up (and listening for tcp/srt) while
-                # the clocks sync, see the notes below
                 self.start_benchmark()
 
             loop.run()
@@ -245,7 +279,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--data-port",
         type=int,
-        default=6969,
+        default=5000,
         help="""
         The port on the receiver side which will receive the data.
         Can be changed if needed for example if the port is reserved
@@ -255,7 +289,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--timestamp-port",
         type=int,
-        default=6767,
+        default=6000,
         help="""
         The UDP port on the receiver which will listen for incoming
         timestamps. UDP because we want the transport to be fast and
@@ -266,7 +300,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--sync-port",
         type=int,
-        default=9999,
+        default=7000,
         help="""
         The UDP port on the sender which will be used by the receiver
         to get the offset of the clocks between the two sides of the pipeline
@@ -286,6 +320,13 @@ if __name__ == "__main__":
         default=120,
         help="SRT latency window in ms (only used with --protocol srt).",
     )
+    parser.add_argument(
+        "--log-probe",
+        type=str,
+        nargs=2,
+        default=None,
+        metavar=("ELEMENT", "PAD"),
+    )
     args = parser.parse_args()
 
     Receiver(
@@ -298,4 +339,5 @@ if __name__ == "__main__":
         sync_port=args.sync_port,
         protocol=args.protocol,
         srt_latency_ms=args.srt_latency,
+        log_probe=args.log_probe,
     ).run()
