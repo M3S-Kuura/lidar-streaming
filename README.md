@@ -12,7 +12,8 @@ From these 2 options the live lidar is much more workable but there is no guaran
 with any other manufacturer/models of lidars.
 
 After you have a way to push data to the udp port that the software is listening to (default: 2368, can be changed.)
-start the software with:
+
+Gstreamer components need to be installed on the machine running the scripts. Reference in this [link](https://gstreamer.freedesktop.org/documentation/installing/index.html?gi-language=python).
 
 ```bash
 python3 main.py sender
