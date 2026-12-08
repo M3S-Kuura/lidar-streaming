@@ -1,8 +1,8 @@
-import argparse
 import logging
 
 from services.timestamping import TimestampSender
 from services.clock_sync import ClockSyncServer, now_ns
+from cli import create_parser
 
 import gi
 
@@ -86,12 +86,9 @@ class Sender:
         self.pipeline = None
         self.protocol = protocol
 
-        Gst.init(None)
+        endpoint = 2368 if not endpoint else int(endpoint)
 
-        if not endpoint:
-            endpoint = 2368
-        else:
-            endpoint = int(endpoint)
+        Gst.init(None)
 
         self.pipeline = Gst.Pipeline.new("lidar-sender-pipeline")
 
@@ -215,88 +212,7 @@ class Sender:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        prog="Sender",
-        description="Handles stream pipeline sender (or source)",
-    )
-    parser.add_argument(
-        "-b",
-        "--benchmark",
-        action="store_true",
-        help="""
-        Turns on the benchmarking which in the case of sender will turn on
-        Timestampsender and ClockSyncServer. The receiver will sync in
-        respect to the sender as timesource without affecting the real system clock.
-        """,
-    )
-    parser.add_argument(
-        "-a",
-        "--receiver-address",
-        default="127.0.0.1",
-        help="""
-        The IP address of the receiver. Will default to localhost if none
-        is provided which is meant for testing the software.
-        """,
-    )
-    parser.add_argument(
-        "--data-port",
-        type=int,
-        default=5000,
-        help="""
-        The UDP port on the receiver side which will receive the data.
-        Can be changed if needed for example if the port is reserved
-        but defaults to 5000.
-        """,
-    )
-    parser.add_argument(
-        "--timestamp-port",
-        type=int,
-        default=6000,
-        help="""
-        The UDP port on the receiver which will listen for incoming
-        timestamps. UDP because we want the transport to be fast and
-        if some of the packets get lost it is not a problem since for
-        statistical testing that won't matter.
-        """,
-    )
-    parser.add_argument(
-        "--sync-port",
-        type=int,
-        default=7000,
-        help="""
-        The UDP port on the sender which will be used by the receiver
-        to get the offset of the clocks between the two sides of the pipeline
-        in an NTP style of exchange.
-        """,
-    )
-    parser.add_argument(
-        "-e",
-        "--device-endpoint",
-        help="""
-        Determines the endpoint of the source device. For example ip for
-        Multisense, port number for Hesai and device file for flir (/dev/videoX).
-        """,
-    )
-    parser.add_argument(
-        "-p",
-        "--protocol",
-        choices=PROTOCOLS,
-        default="udp",
-        help="Transport protocol used between sender and receiver.",
-    )
-    parser.add_argument(
-        "--srt-latency",
-        type=int,
-        default=120,
-        help="SRT latency window in ms (only used with --protocol srt).",
-    )
-    parser.add_argument(
-        "--log-probe",
-        type=str,
-        nargs=2,
-        default=None,
-        metavar=("ELEMENT", "PAD"),
-    )
+    parser = create_parser(mode="sender")
     args = parser.parse_args()
 
     Sender(

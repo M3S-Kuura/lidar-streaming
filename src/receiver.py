@@ -1,9 +1,9 @@
-import argparse
 import logging
 
 from services.csv_writer import CSVWriter
 from services.timestamping import TimestampReceiver
 from services.clock_sync import ClockSyncClient, now_ns
+from cli import create_parser
 
 import gi
 
@@ -92,7 +92,6 @@ class Receiver:
         srt_latency_ms=120,
         log_probe=None,
     ):
-
         self.benchmark = benchmark
         self.output = output
         self.sender_address = sender_address
@@ -103,6 +102,8 @@ class Receiver:
         self.timestamp_receiver = None
         self.clock_sync_client = None
         self.writer = None
+
+        Gst.init(None)
 
         self.pipeline = Gst.Pipeline.new("lidar-receiver-pipeline")
 
@@ -238,95 +239,7 @@ class Receiver:
 
 
 if __name__ == "__main__":
-    Gst.init(None)
-
-    parser = argparse.ArgumentParser()
-
-    parser.add_argument(
-        "-b",
-        "--benchmark",
-        action="store_true",
-        help="""
-        Turns on the benchmarking which in the case of receiver will turn on
-        CSVWriter, TimestampReceiver and ClockSyncClient. The receiver will sync in
-        respect to the sender as timesource without affecting the real system clock.
-        The CSVWriter will be responsible for recording the benchmark results.
-        """,
-    )
-    parser.add_argument(
-        "-o",
-        "--output",
-        default="benchmarks",
-    )
-    parser.add_argument(
-        "-s",
-        "--sender-address",
-        default="127.0.0.1",
-        help="""
-        The IP address of the sender. Will default to localhost if none
-        is provided which is meant for testing the software.
-        """,
-    )
-    parser.add_argument(
-        "-r",
-        "--route-address",
-        default="127.0.0.1",
-        help="""
-        The IP address where the stream is routed. Will default to localhost if none
-        is provided which is meant for testing.
-        """,
-    )
-    parser.add_argument(
-        "--data-port",
-        type=int,
-        default=5000,
-        help="""
-        The port on the receiver side which will receive the data.
-        Can be changed if needed for example if the port is reserved
-        but defaults to 5000.
-        """,
-    )
-    parser.add_argument(
-        "--timestamp-port",
-        type=int,
-        default=6000,
-        help="""
-        The UDP port on the receiver which will listen for incoming
-        timestamps. UDP because we want the transport to be fast and
-        if some of the packets get lost it is not a problem since for
-        statistical testing that won't matter.
-        """,
-    )
-    parser.add_argument(
-        "--sync-port",
-        type=int,
-        default=7000,
-        help="""
-        The UDP port on the sender which will be used by the receiver
-        to get the offset of the clocks between the two sides of the pipeline
-        in an NTP style of exchange.
-        """,
-    )
-    parser.add_argument(
-        "-p",
-        "--protocol",
-        choices=PROTOCOLS,
-        default="udp",
-        help="Transport protocol used between sender and receiver. Must match the sender.",
-    )
-    parser.add_argument(
-        "--srt-latency",
-        type=int,
-        default=120,
-        help="SRT latency window in ms (only used with --protocol srt).",
-    )
-    parser.add_argument(
-        "--log-probe",
-        type=str,
-        nargs=2,
-        default=None,
-        metavar=("ELEMENT", "PAD"),
-    )
+    parser = create_parser(mode="receiver")
     args = parser.parse_args()
 
     Receiver(
